@@ -37,20 +37,23 @@ module JSF
         def dry_schema(passthru)
           hide_on_create = run_validation?(passthru, :hideOnCreate, optional: true)
           extras = run_validation?(passthru, :extras, optional: true)
+          audience = run_validation?(passthru, :audience, optional: true)
+          restrict_to_current_user = run_validation?(passthru, :restrictToCurrentUser)
 
-          self.class.cache("#{hide_on_create}#{extras}") do
+          self.class.cache("#{hide_on_create}#{extras}#{audience}#{restrict_to_current_user}") do
             Dry::Schema.JSON(parent: super) do
-              before(:key_validator) do |result| # result.to_h (shallow dup)
+              # Treat audience as one field. Callers validate the contents.
+              before(:key_validator) do |result|
                 result.to_h.deep_dup.tap do |h|
-                  if (dp = h&.dig('displayProperties')).is_a?(::Hash) && dp['audience'].is_a?(::Hash)
+                  if (dp = h['displayProperties']).is_a?(::Hash) && dp['audience'].is_a?(::Hash)
                     dp['audience'] = {}
                   end
                 end
               end
 
               required(:displayProperties).hash do
-                optional(:restrictToCurrentUser).filled(:bool)
-                optional(:audience).value(:hash?)
+                optional(:restrictToCurrentUser).filled(:bool) if restrict_to_current_user
+                optional(:audience).value(:hash?) if audience
                 optional(:hideOnCreate).filled(:bool) if hide_on_create
                 optional(:hidden).filled(:bool)
                 required(:i18n).hash do
